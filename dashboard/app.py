@@ -6,26 +6,18 @@ import plotly.express as px
 import streamlit as st
 
 
-# ============================================================
-# 1. PAGE CONFIGURATION
-# ============================================================
-
+# Page settings
 st.set_page_config(
-    page_title="Subscription Sales Analytics",
+    page_title="Subscript-Subscription Sales Analytics",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 
-# ============================================================
-# 2. CUSTOM CSS
-# ============================================================
-
-st.markdown(
-    """
+# Custom styling
+st.markdown("""
     <style>
-
     .block-container {
         padding-top: 1.5rem;
         padding-bottom: 2rem;
@@ -45,75 +37,49 @@ st.markdown(
     h1, h2, h3 {
         letter-spacing: -0.5px;
     }
-
     </style>
-    """,
-    unsafe_allow_html=True
-)
+    """, unsafe_allow_html=True)
 
 
-# ============================================================
-# 3. FIND PROJECT DATASET
-# ============================================================
+# Find the cleaned dataset
+file_name = "subscription_sales_cleaned.csv"
+script_dir = Path(__file__).resolve().parent
 
-FILE_NAME = "subscription_sales_cleaned.csv"
+possible_paths = []
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-
-possible_locations = []
-
-# Search the project directory and its parent directories
-
-for folder in [SCRIPT_DIR, *SCRIPT_DIR.parents, Path.cwd()]:
-
-    possible_locations.append(
-        folder / "data" / FILE_NAME
+for folder in [script_dir, *script_dir.parents, Path.cwd()]:
+    possible_paths.append(folder / "data" / file_name)
+    possible_paths.append(
+        folder / "Subscription_Sales_Analysis" / "data" / file_name
     )
 
-    possible_locations.append(
-        folder / "Subscription_Sales_Analysis" / "data" / FILE_NAME
-    )
+possible_paths = list(dict.fromkeys(possible_paths))
 
-# Remove duplicate paths
-
-possible_locations = list(dict.fromkeys(possible_locations))
-
-DATA_PATH = next(
-    (path for path in possible_locations if path.is_file()),
+data_path = next(
+    (path for path in possible_paths if path.is_file()),
     None
 )
 
-
-if DATA_PATH is None:
-
+if data_path is None:
     st.error("Cleaned dataset not found!")
 
     st.write("Expected dataset location:")
+    st.code(str(script_dir.parent / "data" / file_name))
 
-    st.code(
-        str(SCRIPT_DIR.parent / "data" / FILE_NAME)
-    )
-
-    st.write("CSV files searched:")
-
-    for path in possible_locations:
+    st.write("Searched locations:")
+    for path in possible_paths:
         st.write(str(path))
 
     st.info(
-        "Keep the data folder inside Subscription_Sales_Analysis "
-        "and place subscription_sales_cleaned.csv inside it."
+        "Place subscription_sales_cleaned.csv inside the data folder "
+        "of your project."
     )
-
     st.stop()
 
 
-# ============================================================
-# 4. LOAD DATASET
-# ============================================================
-
+# Load and prepare dataset
 @st.cache_data(show_spinner="Loading subscription data...")
 def load_data(path):
-
     data = pd.read_csv(path)
 
     required_columns = [
@@ -132,28 +98,20 @@ def load_data(path):
     ]
 
     missing_columns = [
-        col for col in required_columns
-        if col not in data.columns
+        column for column in required_columns
+        if column not in data.columns
     ]
 
     if missing_columns:
-        raise ValueError(
-            f"Missing columns: {missing_columns}"
-        )
-
-    # Convert dates
+        raise ValueError(f"Missing columns: {missing_columns}")
 
     data["Subscription_Start_Date"] = pd.to_datetime(
-        data["Subscription_Start_Date"],
-        errors="coerce"
+        data["Subscription_Start_Date"], errors="coerce"
     )
 
     data["Subscription_End_Date"] = pd.to_datetime(
-        data["Subscription_End_Date"],
-        errors="coerce"
+        data["Subscription_End_Date"], errors="coerce"
     )
-
-    # Convert numeric columns
 
     numeric_columns = [
         "Monthly_Price",
@@ -161,14 +119,10 @@ def load_data(path):
         "Renewal_Count"
     ]
 
-    for col in numeric_columns:
-
-        data[col] = pd.to_numeric(
-            data[col],
-            errors="coerce"
+    for column in numeric_columns:
+        data[column] = pd.to_numeric(
+            data[column], errors="coerce"
         )
-
-    # Standardize text columns
 
     text_columns = [
         "Plan",
@@ -178,41 +132,34 @@ def load_data(path):
         "Sales_Channel"
     ]
 
-    for col in text_columns:
-
-        data[col] = data[col].fillna("Unknown").astype(str).str.strip()
+    for column in text_columns:
+        data[column] = (
+            data[column]
+            .fillna("Unknown")
+            .astype(str)
+            .str.strip()
+        )
 
     return data
 
 
 try:
-
-    df = load_data(str(DATA_PATH))
-
+    df = load_data(str(data_path))
 except Exception as error:
-
     st.error(f"Unable to load dataset: {error}")
     st.stop()
 
-
 if df.empty:
-
     st.warning("Dataset contains no records.")
     st.stop()
 
-
 if df["Subscription_Start_Date"].notna().sum() == 0:
-
     st.error("No valid subscription start dates found.")
     st.stop()
 
 
-# ============================================================
-# 5. HELPER FUNCTIONS
-# ============================================================
-
-def money(value):
-
+# Helper functions
+def format_money(value):
     if pd.isna(value):
         value = 0
 
@@ -220,44 +167,26 @@ def money(value):
 
 
 def count_unique(data, column):
-
     return data[column].nunique()
 
 
 def format_chart(fig, height=400):
-
     fig.update_layout(
         height=height,
-        margin=dict(
-            l=15,
-            r=15,
-            t=60,
-            b=15
-        ),
+        margin=dict(l=15, r=15, t=60, b=15),
         legend_title_text="",
         title_font_size=17
     )
-
     return fig
 
 
 def get_options(column):
-
-    return sorted(
-        df[column].dropna().unique().tolist()
-    )
+    return sorted(df[column].dropna().unique().tolist())
 
 
-# ============================================================
-# 6. DASHBOARD HEADER
-# ============================================================
-
+# Dashboard header
 st.title("📊 Subscription Sales Analytics")
-
-st.caption(
-    "Interactive Business Intelligence Dashboard"
-)
-
+st.caption("Interactive Business Intelligence Dashboard")
 st.caption(
     "Analyze subscription performance, customer patterns "
     "and business growth."
@@ -266,18 +195,9 @@ st.caption(
 st.divider()
 
 
-# ============================================================
-# 7. SIDEBAR FILTERS
-# ============================================================
-
+# Sidebar filters
 st.sidebar.title("Dashboard Filters")
-
-st.sidebar.caption(
-    "Apply filters to explore the dataset."
-)
-
-
-# Date filter
+st.sidebar.caption("Apply filters to explore the dataset.")
 
 valid_dates = df["Subscription_Start_Date"].dropna()
 
@@ -292,22 +212,15 @@ date_range = st.sidebar.date_input(
 )
 
 if isinstance(date_range, (tuple, list)):
-
     if len(date_range) == 2:
         start_date, end_date = date_range
-
     elif len(date_range) == 1:
         start_date = end_date = date_range[0]
-
     else:
         start_date, end_date = min_date, max_date
-
 else:
-
     start_date = end_date = date_range
 
-
-# Subscription plan
 
 selected_plans = st.sidebar.multiselect(
     "Subscription Plan",
@@ -315,17 +228,11 @@ selected_plans = st.sidebar.multiselect(
     default=get_options("Plan")
 )
 
-
-# Region
-
 selected_regions = st.sidebar.multiselect(
     "Region",
     options=get_options("Region"),
     default=get_options("Region")
 )
-
-
-# Subscription status
 
 selected_status = st.sidebar.multiselect(
     "Subscription Status",
@@ -333,17 +240,11 @@ selected_status = st.sidebar.multiselect(
     default=get_options("Subscription_Status")
 )
 
-
-# Sales channel
-
 selected_channels = st.sidebar.multiselect(
     "Sales Channel",
     options=get_options("Sales_Channel"),
     default=get_options("Sales_Channel")
 )
-
-
-# Billing cycle
 
 selected_billing = st.sidebar.multiselect(
     "Billing Cycle",
@@ -352,27 +253,17 @@ selected_billing = st.sidebar.multiselect(
 )
 
 
-# ============================================================
-# 8. APPLY FILTERS
-# ============================================================
-
+# Apply selected filters
 filtered = df.loc[
     df["Subscription_Start_Date"].dt.date.between(
-        start_date,
-        end_date
+        start_date, end_date
     )
-    &
-    df["Plan"].isin(selected_plans)
-    &
-    df["Region"].isin(selected_regions)
-    &
-    df["Subscription_Status"].isin(selected_status)
-    &
-    df["Sales_Channel"].isin(selected_channels)
-    &
-    df["Billing_Cycle"].isin(selected_billing)
+    & df["Plan"].isin(selected_plans)
+    & df["Region"].isin(selected_regions)
+    & df["Subscription_Status"].isin(selected_status)
+    & df["Sales_Channel"].isin(selected_channels)
+    & df["Billing_Cycle"].isin(selected_billing)
 ].copy()
-
 
 st.sidebar.divider()
 
@@ -380,36 +271,17 @@ st.sidebar.write(
     f"Showing {len(filtered):,} of {len(df):,} records"
 )
 
-if st.sidebar.button(
-    "Reset Filters",
-    use_container_width=True
-):
-
+if st.sidebar.button("Reset Filters", use_container_width=True):
     st.rerun()
 
-
 if filtered.empty:
-
-    st.warning(
-        "No records found for the selected filters."
-    )
-
+    st.warning("No records found for the selected filters.")
     st.stop()
 
 
-# ============================================================
-# 9. CALCULATE BUSINESS KPIs
-# ============================================================
-
-total_subscriptions = count_unique(
-    filtered,
-    "Subscription_ID"
-)
-
-total_customers = count_unique(
-    filtered,
-    "Customer_ID"
-)
+# Calculate business KPIs
+total_subscriptions = count_unique(filtered, "Subscription_ID")
+total_customers = count_unique(filtered, "Customer_ID")
 
 active_subscriptions = count_unique(
     filtered.loc[
@@ -425,47 +297,20 @@ cancelled_subscriptions = count_unique(
     "Subscription_ID"
 )
 
-total_contract_value = filtered[
-    "Contract_Amount"
-].sum()
-
-average_contract_value = filtered[
-    "Contract_Amount"
-].mean()
+total_contract_value = filtered["Contract_Amount"].sum()
+average_contract_value = filtered["Contract_Amount"].mean()
 
 
-# ============================================================
-# 10. KPI CARDS
-# ============================================================
-
+# Display KPI cards
 st.subheader("Business Overview")
 
 col1, col2, col3, col4, col5 = st.columns(5)
 
-col1.metric(
-    "Total Subscriptions",
-    f"{total_subscriptions:,}"
-)
-
-col2.metric(
-    "Total Customers",
-    f"{total_customers:,}"
-)
-
-col3.metric(
-    "Active Subscriptions",
-    f"{active_subscriptions:,}"
-)
-
-col4.metric(
-    "Contract Value",
-    money(total_contract_value)
-)
-
-col5.metric(
-    "Average Contract",
-    money(average_contract_value)
-)
+col1.metric("Total Subscriptions", f"{total_subscriptions:,}")
+col2.metric("Total Customers", f"{total_customers:,}")
+col3.metric("Active Subscriptions", f"{active_subscriptions:,}")
+col4.metric("Contract Value", format_money(total_contract_value))
+col5.metric("Average Contract", format_money(average_contract_value))
 
 st.caption(
     "Contract value is not the same as recognized revenue "
@@ -475,13 +320,9 @@ st.caption(
 st.divider()
 
 
-# ============================================================
-# 11. DASHBOARD NAVIGATION
-# ============================================================
-
+# Dashboard navigation
 page = st.radio(
     "Select Dashboard Section",
-
     [
         "Overview",
         "Sales Trends",
@@ -492,7 +333,6 @@ page = st.radio(
         "Subscription Status",
         "Data Explorer"
     ],
-
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -500,25 +340,16 @@ page = st.radio(
 st.divider()
 
 
-# ============================================================
-# 12. OVERVIEW DASHBOARD
-# ============================================================
-
+# Overview dashboard
 if page == "Overview":
 
     st.header("Business Performance Overview")
 
     col1, col2 = st.columns(2)
 
-    # Subscription status distribution
-
-    status_data = (
-        filtered.groupby("Subscription_Status")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique")
-        )
-        .reset_index()
-    )
+    status_data = filtered.groupby("Subscription_Status").agg(
+        Subscriptions=("Subscription_ID", "nunique")
+    ).reset_index()
 
     fig1 = px.pie(
         status_data,
@@ -533,15 +364,9 @@ if page == "Overview":
         use_container_width=True
     )
 
-    # Plan distribution
-
-    plan_data = (
-        filtered.groupby("Plan")
-        .agg(
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-    )
+    plan_data = filtered.groupby("Plan").agg(
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index()
 
     fig2 = px.bar(
         plan_data,
@@ -556,8 +381,6 @@ if page == "Overview":
         use_container_width=True
     )
 
-    # Monthly trend
-
     monthly = filtered.copy()
 
     monthly["Month"] = (
@@ -566,15 +389,10 @@ if page == "Overview":
         .astype(str)
     )
 
-    monthly_data = (
-        monthly.groupby("Month")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-        .sort_values("Month")
-    )
+    monthly_data = monthly.groupby("Month").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index().sort_values("Month")
 
     fig3 = px.line(
         monthly_data,
@@ -599,13 +417,12 @@ if page == "Overview":
             "Total Customers",
             "Total Contract Value"
         ],
-
         "Value": [
             total_subscriptions,
             active_subscriptions,
             cancelled_subscriptions,
             total_customers,
-            money(total_contract_value)
+            format_money(total_contract_value)
         ]
     })
 
@@ -616,10 +433,7 @@ if page == "Overview":
     )
 
 
-# ============================================================
-# 13. SALES TRENDS
-# ============================================================
-
+# Sales trends
 elif page == "Sales Trends":
 
     st.header("Sales Trends Analysis")
@@ -632,24 +446,15 @@ elif page == "Sales Trends":
         .astype(str)
     )
 
-    sales["Year"] = (
-        sales["Subscription_Start_Date"].dt.year
-    )
+    sales["Year"] = sales["Subscription_Start_Date"].dt.year
 
-    monthly_data = (
-        sales.groupby("Month")
-        .agg(
-            New_Subscriptions=("Subscription_ID", "nunique"),
-            New_Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-        .sort_values("Month")
-    )
+    monthly_data = sales.groupby("Month").agg(
+        New_Subscriptions=("Subscription_ID", "nunique"),
+        New_Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index().sort_values("Month")
 
     col1, col2 = st.columns(2)
-
-    # Monthly subscriptions
 
     fig1 = px.line(
         monthly_data,
@@ -664,8 +469,6 @@ elif page == "Sales Trends":
         use_container_width=True
     )
 
-    # Monthly contract value
-
     fig2 = px.line(
         monthly_data,
         x="Month",
@@ -679,66 +482,35 @@ elif page == "Sales Trends":
         use_container_width=True
     )
 
-    # Yearly analysis
-
-    yearly_data = (
-        sales.groupby("Year")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-    )
+    yearly_data = sales.groupby("Year").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index()
 
     st.subheader("Yearly Performance")
-
-    st.dataframe(
-        yearly_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(yearly_data, use_container_width=True, hide_index=True)
 
     st.subheader("Monthly Performance")
-
-    st.dataframe(
-        monthly_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(monthly_data, use_container_width=True, hide_index=True)
 
 
-# ============================================================
-# 14. SUBSCRIPTION PLAN ANALYSIS
-# ============================================================
-
+# Subscription plan analysis
 elif page == "Subscription Plans":
 
     st.header("Subscription Plan Analysis")
 
-    plan_data = (
-        filtered.groupby("Plan")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum"),
-            Average_Contract=("Contract_Amount", "mean")
-        )
-        .reset_index()
-        .sort_values(
-            "Contract_Value",
-            ascending=False
-        )
-    )
+    plan_data = filtered.groupby("Plan").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum"),
+        Average_Contract=("Contract_Amount", "mean")
+    ).reset_index().sort_values("Contract_Value", ascending=False)
 
-    billing_data = (
-        filtered.groupby("Billing_Cycle")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-    )
+    billing_data = filtered.groupby("Billing_Cycle").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index()
 
     col1, col2 = st.columns(2)
 
@@ -769,74 +541,44 @@ elif page == "Subscription Plans":
     )
 
     st.subheader("Plan Performance Table")
-
-    st.dataframe(
-        plan_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(plan_data, use_container_width=True, hide_index=True)
 
     st.subheader("Billing Cycle Performance")
-
-    st.dataframe(
-        billing_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(billing_data, use_container_width=True, hide_index=True)
 
 
-# ============================================================
-# 15. CUSTOMER INSIGHTS
-# ============================================================
-
+# Customer insights
 elif page == "Customer Insights":
 
     st.header("Customer Insights")
 
-    customer_data = (
-        filtered.groupby("Customer_ID")
-        .agg(
-            Subscription_Count=("Subscription_ID", "nunique"),
-            Total_Contract_Value=("Contract_Amount", "sum"),
-            Average_Monthly_Price=("Monthly_Price", "mean")
-        )
-        .reset_index()
-    )
+    customer_data = filtered.groupby("Customer_ID").agg(
+        Subscription_Count=("Subscription_ID", "nunique"),
+        Total_Contract_Value=("Contract_Amount", "sum"),
+        Average_Monthly_Price=("Monthly_Price", "mean")
+    ).reset_index()
 
-    customer_data["Customer_Type"] = (
-        customer_data["Subscription_Count"]
-        .apply(
-            lambda x:
-            "Repeat Customer" if x > 1
+    customer_data["Customer_Type"] = customer_data[
+        "Subscription_Count"
+    ].apply(
+        lambda count: (
+            "Repeat Customer" if count > 1
             else "Single Subscription Customer"
         )
     )
 
-    repeat_customers = len(
-        customer_data[
-            customer_data["Customer_Type"] == "Repeat Customer"
-        ]
-    )
+    repeat_customers = (
+        customer_data["Customer_Type"] == "Repeat Customer"
+    ).sum()
 
-    single_customers = len(
-        customer_data[
-            customer_data["Customer_Type"]
-            == "Single Subscription Customer"
-        ]
-    )
+    single_customers = (
+        customer_data["Customer_Type"] == "Single Subscription Customer"
+    ).sum()
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Total Customers",
-        f"{len(customer_data):,}"
-    )
-
-    col2.metric(
-        "Repeat Customers",
-        f"{repeat_customers:,}"
-    )
-
+    col1.metric("Total Customers", f"{len(customer_data):,}")
+    col2.metric("Repeat Customers", f"{repeat_customers:,}")
     col3.metric(
         "Single Subscription Customers",
         f"{single_customers:,}"
@@ -844,10 +586,8 @@ elif page == "Customer Insights":
 
     col1, col2 = st.columns(2)
 
-    type_data = (
-        customer_data.groupby("Customer_Type")
-        .size()
-        .reset_index(name="Customers")
+    type_data = customer_data.groupby("Customer_Type").size().reset_index(
+        name="Customers"
     )
 
     fig1 = px.pie(
@@ -889,31 +629,20 @@ elif page == "Customer Insights":
 
     st.caption(
         "Customer types are based on the number of subscription "
-        "records within the current filtered selection."
+        "records in the current filtered selection."
     )
 
 
-# ============================================================
-# 16. REGIONAL PERFORMANCE
-# ============================================================
-
+# Regional performance
 elif page == "Regional Performance":
 
     st.header("Regional Performance Analysis")
 
-    region_data = (
-        filtered.groupby("Region")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-        .sort_values(
-            "Contract_Value",
-            ascending=False
-        )
-    )
+    region_data = filtered.groupby("Region").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index().sort_values("Contract_Value", ascending=False)
 
     col1, col2 = st.columns(2)
 
@@ -944,36 +673,20 @@ elif page == "Regional Performance":
     )
 
     st.subheader("Regional Performance Table")
-
-    st.dataframe(
-        region_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(region_data, use_container_width=True, hide_index=True)
 
 
-# ============================================================
-# 17. SALES CHANNEL ANALYSIS
-# ============================================================
-
+# Sales channel analysis
 elif page == "Sales Channels":
 
     st.header("Sales Channel Analysis")
 
-    channel_data = (
-        filtered.groupby("Sales_Channel")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum"),
-            Average_Contract=("Contract_Amount", "mean")
-        )
-        .reset_index()
-        .sort_values(
-            "Contract_Value",
-            ascending=False
-        )
-    )
+    channel_data = filtered.groupby("Sales_Channel").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum"),
+        Average_Contract=("Contract_Amount", "mean")
+    ).reset_index().sort_values("Contract_Value", ascending=False)
 
     col1, col2 = st.columns(2)
 
@@ -1004,31 +717,19 @@ elif page == "Sales Channels":
     )
 
     st.subheader("Channel Performance Table")
-
-    st.dataframe(
-        channel_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(channel_data, use_container_width=True, hide_index=True)
 
 
-# ============================================================
-# 18. SUBSCRIPTION STATUS ANALYSIS
-# ============================================================
-
+# Subscription status analysis
 elif page == "Subscription Status":
 
     st.header("Subscription Status Analysis")
 
-    status_data = (
-        filtered.groupby("Subscription_Status")
-        .agg(
-            Subscriptions=("Subscription_ID", "nunique"),
-            Customers=("Customer_ID", "nunique"),
-            Contract_Value=("Contract_Amount", "sum")
-        )
-        .reset_index()
-    )
+    status_data = filtered.groupby("Subscription_Status").agg(
+        Subscriptions=("Subscription_ID", "nunique"),
+        Customers=("Customer_ID", "nunique"),
+        Contract_Value=("Contract_Amount", "sum")
+    ).reset_index()
 
     col1, col2 = st.columns(2)
 
@@ -1059,17 +760,11 @@ elif page == "Subscription Status":
     )
 
     st.subheader("Status Performance Table")
-
-    st.dataframe(
-        status_data,
-        use_container_width=True,
-        hide_index=True
-    )
+    st.dataframe(status_data, use_container_width=True, hide_index=True)
 
     cancelled_share = (
         cancelled_subscriptions / total_subscriptions * 100
-        if total_subscriptions > 0
-        else 0
+        if total_subscriptions > 0 else 0
     )
 
     st.info(
@@ -1078,17 +773,11 @@ elif page == "Subscription Status":
     )
 
 
-# ============================================================
-# 19. DATA EXPLORER
-# ============================================================
-
+# Data explorer
 elif page == "Data Explorer":
 
     st.header("Subscription Data Explorer")
-
-    st.write(
-        "Search, explore and download subscription records."
-    )
+    st.write("Search, explore and download subscription records.")
 
     search = st.text_input(
         "Search by Customer ID or Subscription ID",
@@ -1098,27 +787,21 @@ elif page == "Data Explorer":
     display_data = filtered.copy()
 
     if search.strip():
-
         search = search.strip()
 
         matching_records = (
-            display_data["Customer_ID"]
-            .astype(str)
-            .str.contains(search, case=False, na=False)
+            display_data["Customer_ID"].astype(str).str.contains(
+                search, case=False, na=False
+            )
             |
-            display_data["Subscription_ID"]
-            .astype(str)
-            .str.contains(search, case=False, na=False)
+            display_data["Subscription_ID"].astype(str).str.contains(
+                search, case=False, na=False
+            )
         )
 
-        display_data = display_data[
-            matching_records
-        ]
+        display_data = display_data[matching_records]
 
-    st.metric(
-        "Matching Records",
-        f"{len(display_data):,}"
-    )
+    st.metric("Matching Records", f"{len(display_data):,}")
 
     st.dataframe(
         display_data,
@@ -1126,9 +809,7 @@ elif page == "Data Explorer":
         hide_index=True
     )
 
-    csv_data = display_data.to_csv(
-        index=False
-    ).encode("utf-8")
+    csv_data = display_data.to_csv(index=False).encode("utf-8")
 
     st.download_button(
         label="⬇️ Download Filtered Data",
@@ -1138,51 +819,42 @@ elif page == "Data Explorer":
     )
 
 
-# ============================================================
-# 20. DATA DEFINITIONS AND LIMITATIONS
-# ============================================================
-
+# Metric definitions and data limitations
 with st.expander("Metric Definitions and Data Limitations"):
 
-    st.markdown(
-        """
-        **Total Contract Value**
+    st.markdown("""
+    **Total Contract Value**
 
-        Sum of Contract_Amount for selected subscription records.
-        It does not represent recognized revenue or cash collected.
+    Sum of Contract_Amount for selected subscription records.
+    It does not represent recognized revenue or cash collected.
 
-        **Average Contract Value**
+    **Average Contract Value**
 
-        Average Contract_Amount across selected subscription records.
+    Average Contract_Amount across selected subscription records.
 
-        **Cancelled Subscription Share**
+    **Cancelled Subscription Share**
 
-        Cancelled subscriptions divided by all selected subscriptions.
-        This is not a time-based or cohort-based churn rate.
+    Cancelled subscriptions divided by all selected subscriptions.
+    This is not a time-based or cohort-based churn rate.
 
-        **Customer Segmentation**
+    **Customer Segmentation**
 
-        Customers are grouped based on the number of subscription
-        records in the current filtered dataset.
+    Customers are grouped based on the number of subscription
+    records in the current filtered dataset.
 
-        **Renewal Count**
+    **Renewal Count**
 
-        The original SQL documentation identifies Renewal_Count
-        as randomly generated practice data. It should not be
-        interpreted as verified customer renewal behaviour.
+    Renewal_Count is randomly generated practice data.
+    It should not be interpreted as verified customer renewal behaviour.
 
-        **Dataset**
+    **Dataset**
 
-        The supplied dataset is synthetic and is intended for
-        learning and portfolio demonstration.
-        """
-    )
+    The dataset is synthetic and intended for learning
+    and portfolio demonstration.
+    """)
 
 
-# ============================================================
-# 21. FOOTER
-# ============================================================
-
+# Footer
 st.divider()
 
 st.caption(
